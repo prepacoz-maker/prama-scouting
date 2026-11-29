@@ -27,7 +27,8 @@ export type AuditAction =
   | "MATCH_VIEW"
   | "MATCH_UPDATE"
   | "MATCH_DELETE"
-  | "MATCH_EXPORT";
+  | "MATCH_EXPORT"
+  | "PUSH_SUBSCRIBE";
 
 /** Registra un evento. Mai inserire in `meta` nomi, note o altri dati personali. */
 export async function audit(

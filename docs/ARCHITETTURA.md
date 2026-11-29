@@ -84,4 +84,4 @@ Assegnati in automatico da due schede approvate, con soglie esplicite in `comput
 | NextAuth o Auth.js | NextAuth v4 con credenziali | Stabile con App Router; Auth.js v5 era ancora in beta |
 | Vercel Blob, Cloudinary o S3 | File cifrati su disco, serviti da route autenticata | Nessun URL pubblico per video di minori. Per hosting senza disco va aggiunto un driver S3 (vedi DEPLOY) |
 | Export PDF | Pagina «Report stampabile» + stampa del browser | Nessuna libreria aggiuntiva, resa identica alla card |
-| PWA | Manifest, icona, layout mobile, bozza salvata sul dispositivo | Il funzionamento offline completo è nel piano futuro |
+| PWA | App installabile (icone PNG, service worker), modalità campo senza rete con coda di invio, notifiche push ai referenti, dati locali cancellati dopo invio/logout/7 giorni | Nessuna pubblicazione negli store; dettagli in docs/APP-MOBILE.md |
