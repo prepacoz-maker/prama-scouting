@@ -2,7 +2,8 @@
 
 ## Scout
 
-1. **Accedi** dal telefono e aggiungi l'app alla schermata iniziale.
+1. **Installa l'app** dalla pagina «App» (o dal link `/installa`) e accedi.
+   - **Al campo senza rete:** apri «Campo» una volta con la rete prima della partita. Poi la scheda si compila anche offline e parte da sola quando torna la connessione.
 2. **Atleta nuovo:** Atleti → Nuovo profilo. Bastano squadra, categoria, reparto e ruolo. Il sistema assegna il codice atleta. Nome e cognome solo se confermati da una fonte ufficiale.
 3. **Nuova scheda:** scegli l'atleta, compila evento, voti e sintesi.
    - Voti da 1 a 5 rispetto alla categoria; **N/V** per ciò che non hai visto.
@@ -14,10 +15,11 @@
 
 ## Referente di zona
 
-1. **Dashboard:** apri «Schede da valutare».
-2. Per ogni scheda: **Approva** (la Player Card si aggiorna) oppure **Richiedi integrazione** con una nota.
-3. Dal **profilo dell'atleta**: imposta stato, interesse e prossimo controllo; pianifica i follow-up; registra i consensi.
-4. **Media:** si caricano solo con un consenso valido dei genitori/tutori.
+1. **Notifiche:** dalla pagina «App» attiva le notifiche sul telefono per sapere quando arriva una nuova scheda.
+2. **Dashboard:** apri «Schede da valutare».
+3. Per ogni scheda: **Approva** (la Player Card si aggiorna) oppure **Richiedi integrazione** con una nota.
+4. Dal **profilo dell'atleta**: imposta stato, interesse e prossimo controllo; pianifica i follow-up; registra i consensi.
+5. **Media:** si caricano solo con un consenso valido dei genitori/tutori.
 5. Per «Molto interessante» e per un colloquio con club, famiglia o atleta, segnala il profilo a un admin PRAMA.
 
 ## Admin PRAMA

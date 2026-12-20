@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { useEffect, useState } from "react";
+import { AppStatus, signOutAndClear } from "./pwa/AppStatus";
 
 interface NavItem {
   href: string;
@@ -40,13 +41,24 @@ function ThemeToggle() {
     setDark(next);
   };
   return (
-    <button type="button" onClick={toggle} className="btn-secondary btn-sm" aria-pressed={dark}>
-      {dark ? "Tema chiaro" : "Tema scuro"}
+    <button type="button" onClick={toggle} className="btn-secondary btn-sm" aria-pressed={dark} aria-label={dark ? "Tema chiaro" : "Tema scuro"} title={dark ? "Tema chiaro" : "Tema scuro"}>
+      <span className="sm:hidden" aria-hidden="true">{dark ? "☀" : "☾"}</span>
+      <span className="hidden sm:inline">{dark ? "Tema chiaro" : "Tema scuro"}</span>
     </button>
   );
 }
 
-export function Shell({ user, isAdmin, children }: { user: { name: string; roleLabel: string; zone: string | null }; isAdmin: boolean; children: React.ReactNode }) {
+export function Shell({
+  user,
+  isAdmin,
+  toReview = null,
+  children,
+}: {
+  user: { name: string; roleLabel: string; zone: string | null };
+  isAdmin: boolean;
+  toReview?: number | null;
+  children: React.ReactNode;
+}) {
   const pathname = usePathname();
   const items: NavItem[] = [
     { href: "/", label: "Dashboard", icon: "home" },
@@ -109,14 +121,21 @@ export function Shell({ user, isAdmin, children }: { user: { name: string; roleL
           </div>
           <p className="muted hidden text-xs lg:block">Archivio riservato · vietata la condivisione esterna di dati e video</p>
           <div className="flex items-center gap-2">
+            <Link href="/campo" className="btn-secondary btn-sm">
+              Campo
+            </Link>
+            <Link href="/installa" className="btn-secondary btn-sm">
+              App
+            </Link>
             <ThemeToggle />
-            <button type="button" className="btn-secondary btn-sm" onClick={() => signOut({ callbackUrl: "/login" })}>
+            <button type="button" className="btn-secondary btn-sm" onClick={() => signOutAndClear(() => signOut({ callbackUrl: "/login" }))}>
               Esci
             </button>
           </div>
         </header>
 
         <main id="contenuto" className="mx-auto w-full max-w-6xl flex-1 px-4 pb-24 pt-5 lg:px-8 lg:pb-10">
+          <AppStatus toReview={toReview} />
           {children}
         </main>
 

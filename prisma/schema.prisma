@@ -129,17 +129,18 @@ model User {
   zone         Zone?    @relation(fields: [zoneId], references: [id])
   createdAt    DateTime @default(now())
 
-  scout            Scout?
-  observations     Observation[]  @relation("ObservationScout")
-  reviews          Observation[]  @relation("ObservationReviewer")
-  createdAthletes  Athlete[]      @relation("AthleteCreator")
-  assignedAthletes Athlete[]      @relation("AthleteAssignedScout")
-  followUps        FollowUp[]     @relation("FollowUpAssignee")
-  createdFollowUps FollowUp[]     @relation("FollowUpCreator")
-  media            Media[]
-  consents         Consent[]
-  auditLogs        AuditLog[]
-  matchSessions    MatchSession[]
+  scout             Scout?
+  observations      Observation[]      @relation("ObservationScout")
+  reviews           Observation[]      @relation("ObservationReviewer")
+  createdAthletes   Athlete[]          @relation("AthleteCreator")
+  assignedAthletes  Athlete[]          @relation("AthleteAssignedScout")
+  followUps         FollowUp[]         @relation("FollowUpAssignee")
+  createdFollowUps  FollowUp[]         @relation("FollowUpCreator")
+  media             Media[]
+  consents          Consent[]
+  auditLogs         AuditLog[]
+  matchSessions     MatchSession[]
+  pushSubscriptions PushSubscription[]
 }
 
 /// Profilo operativo dello scout (abilitazioni specifiche).
@@ -288,6 +289,9 @@ model Observation {
   reviewedAt      DateTime?
   reviewNote      String?
   overallSnapshot Int? // overall della singola osservazione, fissato all'approvazione
+  // Identificativo generato sul telefono per le schede inviate dalla coda (modalità campo):
+  // evita doppioni se lo stesso invio arriva due volte.
+  clientId        String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -295,6 +299,7 @@ model Observation {
 
   @@index([athleteId, date])
   @@index([zoneId, reviewStatus])
+  @@index([scoutId, clientId])
 }
 
 model Media {
@@ -536,4 +541,17 @@ model MatchPlaylist {
   name      String
   eventIds  String[]
   createdAt DateTime     @default(now())
+}
+
+// Dispositivi abilitati alle notifiche push (app installata). Nessun dato atleta.
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+
+  @@index([userId])
 }

@@ -9,7 +9,9 @@ import { ACTION_LABELS, CATEGORIES, EVENT_LABELS, INTEREST_LABELS, MATURATION_LA
 import { ATTRIBUTE_LABELS, areasFor, attributesFor, isGoalkeeper, minRatedFor, type Attribute } from "@/lib/rating";
 import { ATTRIBUTE_GUIDE, MISMATCH_LABELS, MISMATCH_TYPE_LABELS } from "@/lib/standard";
 import type { AthleteOption, ObservationFormValues } from "@/lib/observation-form";
-import { observationSchema } from "@/lib/validation";
+import { observationSchema, submissionIssues } from "@/lib/validation";
+import { DRAFT_PREFIX, enqueue, newClientId, readStamped, removeLocal, writeStamped } from "@/lib/pwa/local-data";
+import { flushQueue } from "@/lib/pwa/sync";
 import { Alert } from "./ui";
 
 const SCALE_HINT = "1 molto sotto la categoria · 2 sotto la media · 3 in linea · 4 sopra la media · 5 distintivo · N/V non valutabile";
@@ -59,14 +61,20 @@ export function ObservationForm({
   initial,
   observationId,
   reviewNote,
+  fieldMode = false,
+  onQueued,
 }: {
   athletes: AthleteOption[];
   initial: ObservationFormValues;
   observationId?: string;
   reviewNote?: string | null;
+  /** Modalità campo: la scheda va in coda sul telefono e parte appena c'è rete. */
+  fieldMode?: boolean;
+  onQueued?: () => void;
 }) {
   const router = useRouter();
-  const draftKey = `prama-bozza-${observationId ?? "nuova"}`;
+  const draftKey = `${DRAFT_PREFIX}${fieldMode ? "campo" : (observationId ?? "nuova")}`;
+  const clientId = useRef<string>("");
   const [serverError, setServerError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [pending, setPending] = useState<"draft" | "submit" | null>(null);
@@ -92,9 +100,9 @@ export function ObservationForm({
   // Ripristino della bozza salvata sul dispositivo (utile dal campo, anche senza rete).
   useEffect(() => {
     try {
-      const raw = localStorage.getItem(draftKey);
-      if (raw) {
-        reset({ ...initial, ...JSON.parse(raw) });
+      const saved = readStamped<Partial<ObservationFormValues>>(draftKey);
+      if (saved) {
+        reset({ ...initial, ...saved });
         setRestored(true);
       }
     } catch {}
@@ -110,7 +118,7 @@ export function ObservationForm({
       clearTimeout(timer);
       timer = setTimeout(() => {
         try {
-          localStorage.setItem(draftKey, JSON.stringify(values));
+          writeStamped(draftKey, values);
           setLocalSavedAt(new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }));
         } catch {}
       }, 700);
@@ -128,19 +136,63 @@ export function ObservationForm({
   const ratedCount = template.filter((a) => typeof values[a] === "number").length;
 
   const discardLocal = () => {
-    try {
-      localStorage.removeItem(draftKey);
-    } catch {}
+    removeLocal(draftKey);
     reset(initial);
     setRestored(false);
     setLocalSavedAt(null);
   };
 
+  /** Mette la scheda nella coda del telefono: parte da sola appena c'è rete. */
+  function queue(mode: "draft" | "submit", data: ObservationFormValues) {
+    const athlete = athletes.find((a) => a.id === data.athleteId);
+    if (mode === "submit") {
+      const issues = submissionIssues(observationSchema.parse(data), athlete?.roleGroup ?? "CENTROCAMPISTA");
+      if (issues.length) {
+        setServerError(issues.join(" "));
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
+    }
+    if (!clientId.current) clientId.current = newClientId();
+    enqueue({ clientId: clientId.current, mode, athleteLabel: athlete?.label ?? "Atleta", values: data as unknown as Record<string, unknown> });
+    clientId.current = "";
+    removeLocal(draftKey);
+    reset(initial);
+    setRestored(false);
+    setLocalSavedAt(null);
+    setServerError(null);
+    setMessage(
+      navigator.onLine
+        ? "Scheda in invio. La trovi nell'elenco qui sotto finché non è arrivata."
+        : "Nessuna rete: scheda salvata sul telefono. Partirà da sola appena torna la connessione.",
+    );
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    void flushQueue().finally(() => onQueued?.());
+    onQueued?.();
+  }
+
   async function submit(mode: "draft" | "submit", data: ObservationFormValues) {
-    setPending(mode);
     setServerError(null);
     setMessage(null);
-    const result = await saveObservation(data, mode, savedId);
+    if (fieldMode || (!savedId && typeof navigator !== "undefined" && navigator.onLine === false)) {
+      queue(mode, data);
+      return;
+    }
+    setPending(mode);
+    let result: Awaited<ReturnType<typeof saveObservation>>;
+    try {
+      result = await saveObservation(data, mode, savedId);
+    } catch {
+      setPending(null);
+      // Rete assente durante l'invio: una scheda nuova va in coda, una già salvata resta sul telefono.
+      if (!savedId) {
+        queue(mode, data);
+        return;
+      }
+      setServerError("Nessuna connessione: la scheda resta salvata su questo telefono. Riprova quando torna la rete.");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
     setPending(null);
     if (!result.ok) {
       setServerError(result.error);
@@ -149,9 +201,7 @@ export function ObservationForm({
     }
     const id = result.data!.id;
     setSavedId(id);
-    try {
-      localStorage.removeItem(draftKey);
-    } catch {}
+    removeLocal(draftKey);
     if (mode === "submit") {
       router.push(`/osservazioni/${id}?esito=inviata`);
       router.refresh();
@@ -224,13 +274,17 @@ export function ObservationForm({
               ))}
             </select>
             <FieldError name="athleteId" />
-            <p className="hint">
-              Atleta non in elenco?{" "}
-              <a href="/atleti/nuovo" className="font-semibold underline">
-                Crea prima il profilo
-              </a>
-              .
-            </p>
+            {fieldMode ? (
+              <p className="hint">Sono elencati solo codice, squadra e categoria. Per un atleta nuovo crea il profilo quando torni online.</p>
+            ) : (
+              <p className="hint">
+                Atleta non in elenco?{" "}
+                <a href="/atleti/nuovo" className="font-semibold underline">
+                  Crea prima il profilo
+                </a>
+                .
+              </p>
+            )}
           </div>
           <div>
             <label htmlFor="date" className="label">
@@ -452,14 +506,14 @@ export function ObservationForm({
         </div>
       </section>
 
-      <div className="sticky bottom-[56px] z-30 -mx-4 border-t border-prama-100 bg-white/95 px-4 py-3 backdrop-blur dark:border-prama-800 dark:bg-prama-900/95 lg:bottom-0 lg:mx-0 lg:rounded-xl lg:border">
+      <div className={`sticky ${fieldMode ? "bottom-0 pb-[calc(0.75rem+env(safe-area-inset-bottom))]" : "bottom-[56px]"} z-30 -mx-4 border-t border-prama-100 bg-white/95 px-4 py-3 backdrop-blur dark:border-prama-800 dark:bg-prama-900/95 lg:bottom-0 lg:mx-0 lg:rounded-xl lg:border`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="muted text-xs" aria-live="polite">
             {localSavedAt ? `Salvata su questo dispositivo alle ${localSavedAt}` : "Le modifiche si salvano da sole su questo dispositivo"}
           </p>
           <div className="flex gap-2">
             <button type="button" className="btn-secondary" disabled={pending !== null} onClick={handleSubmit((d) => submit("draft", d), onInvalid)}>
-              {pending === "draft" ? "Salvataggio…" : "Salva bozza"}
+              {pending === "draft" ? "Salvataggio…" : fieldMode ? "Metti in coda come bozza" : "Salva bozza"}
             </button>
             <button type="submit" className="btn-primary" disabled={pending !== null}>
               {pending === "submit" ? "Invio…" : "Invia al referente"}

@@ -21,7 +21,10 @@ export function LoginForm() {
       setError("Email o password non corrette, oppure utente non attivo.");
       return;
     }
-    router.replace("/");
+    // Ritorno alla pagina di partenza (es. modalità campo), solo se interna al sito.
+    const next = new URLSearchParams(window.location.search).get("callbackUrl") ?? "/";
+    const safe = next.startsWith("/") && !next.startsWith("//") ? next : "/";
+    router.replace(safe);
     router.refresh();
   }
 

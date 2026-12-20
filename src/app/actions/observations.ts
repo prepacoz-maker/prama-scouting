@@ -9,13 +9,19 @@ import { can, canEditObservation, canReviewObservation, canViewAthlete } from "@
 import { observationSchema, submissionIssues } from "@/lib/validation";
 import { ATTRIBUTES, STANDARD_VERSION, attributesFor } from "@/lib/rating";
 import { recomputeAthlete } from "@/lib/recompute";
+import { notifyNewObservation } from "@/lib/push";
 import { describeError, fail, type ActionResult } from "./result";
 
-/** Crea o aggiorna una scheda. mode "draft" salva la bozza; "submit" la invia al referente. */
+/**
+ * Crea o aggiorna una scheda. mode "draft" salva la bozza; "submit" la invia al referente.
+ * clientId: identificativo generato sul telefono per le schede in coda (modalità campo); se la
+ * stessa scheda arriva due volte, si aggiorna quella già creata invece di duplicarla.
+ */
 export async function saveObservation(
   raw: unknown,
   mode: "draft" | "submit",
   observationId?: string | null,
+  clientId?: string | null,
 ): Promise<ActionResult<{ id: string }>> {
   const user = await requireUser();
   if (!can(user, "observation.create")) return fail("Non hai i permessi per compilare una scheda.");
@@ -61,6 +67,15 @@ export async function saveObservation(
     };
 
     let id = observationId ?? null;
+    const cid = clientId && /^[A-Za-z0-9-]{8,64}$/.test(clientId) ? clientId : null;
+    if (!id && cid) {
+      const duplicate = await db.observation.findFirst({ where: { scoutId: user.id, clientId: cid } });
+      if (duplicate) {
+        if (!canEditObservation(user, duplicate)) return { ok: true, data: { id: duplicate.id } };
+        id = duplicate.id;
+      }
+    }
+    const wasSubmitted = id ? (await db.observation.findUnique({ where: { id }, select: { reviewStatus: true } }))?.reviewStatus === "DA_VALUTARE" : false;
     if (id) {
       const existing = await db.observation.findUnique({ where: { id } });
       if (!existing) return fail("Scheda non trovata.");
@@ -70,10 +85,11 @@ export async function saveObservation(
       await db.observation.update({ where: { id }, data });
       await audit(user.id, mode === "submit" ? "OBSERVATION_SUBMIT" : "OBSERVATION_UPDATE", "Observation", id);
     } else {
-      const created = await db.observation.create({ data: { ...data, scoutId: user.id } });
+      const created = await db.observation.create({ data: { ...data, scoutId: user.id, clientId: cid } });
       id = created.id;
       await audit(user.id, mode === "submit" ? "OBSERVATION_SUBMIT" : "OBSERVATION_CREATE", "Observation", id);
     }
+    if (mode === "submit" && !wasSubmitted) await notifyNewObservation(athlete.zoneId, user.id);
     revalidatePath(`/atleti/${athlete.id}`);
     revalidatePath("/");
     return { ok: true, data: { id } };

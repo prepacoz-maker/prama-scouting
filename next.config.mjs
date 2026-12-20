@@ -13,6 +13,14 @@ const nextConfig = {
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
         ],
       },
+      // Service worker: sempre la versione più recente, valido per tutto il sito.
+      {
+        source: "/sw.js",
+        headers: [
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Service-Worker-Allowed", value: "/" },
+        ],
+      },
       // Il player YouTube richiede un referrer: solo l'origine, solo nell'area match analysis.
       {
         source: "/match-analysis/:path*",
