@@ -26,6 +26,8 @@ async function main() {
       console.log(`Seed saltato: dati demo già allineati allo standard ${STANDARD_VERSION}.`);
       // Aggiunge l'analisi video dimostrativa ai database demo che non l'hanno ancora.
       if (nonDemo === 0) await seedMatchDemo();
+      // Atleti di esempio per gli scout della Gallura: si aggiungono una sola volta, senza toccare altri dati.
+      await seedGalluraDemo();
       return;
     }
     if (nonDemo > 0) {
@@ -112,6 +114,7 @@ async function main() {
 
   await recomputeAll();
   await seedMatchDemo();
+  await seedGalluraDemo();
   console.log("Seed completato: 3 zone, 5 utenti, 5 atleti fittizi, 10 osservazioni, 2 follow-up.");
 }
 
@@ -185,3 +188,35 @@ main()
     process.exit(1);
   })
   .finally(() => db.$disconnect());
+
+/**
+ * Atleti di esempio FITTIZI in zona Z08 (Olbia e Gallura), per far esercitare i nuovi scout sulla propria zona.
+ * Aggiunta una sola volta (segnaposto in Setting): se l'admin li archivia o li cancella, non ricompaiono.
+ * Non cancella né modifica nulla; salta i codici già esistenti.
+ */
+async function seedGalluraDemo() {
+  const MARK = "demoGallura";
+  if (await db.setting.findUnique({ where: { key: MARK } })) return;
+  const zone = await db.zone.findUnique({ where: { code: "Z08" } });
+  const admin = await db.user.findFirst({ where: { role: "ADMIN", active: true }, orderBy: { createdAt: "asc" } });
+  if (!zone || !admin) return;
+  const demo: Omit<Prisma.AthleteUncheckedCreateInput, "zoneId" | "createdById" | "reviewDueAt">[] = [
+    { code: "A-Z08-0002", birthYear: 2010, roleGroup: "ATTACCANTE", primaryRole: "Prima punta", secondaryRoles: [], team: "ASD Demo Gallura", category: "U16", foot: "DESTRO", heightCm: 178 },
+    { code: "A-Z08-0003", birthYear: 2011, roleGroup: "DIFENSORE", primaryRole: "Terzino sinistro", secondaryRoles: ["Esterno di centrocampo"], team: "ASD Demo Gallura", category: "U15", foot: "SINISTRO" },
+    { code: "A-Z08-0004", birthYear: 2009, roleGroup: "PORTIERE", primaryRole: "Portiere", secondaryRoles: [], team: "US Demo Limbara", category: "U17", foot: "DESTRO", heightCm: 186 },
+    { code: "A-Z08-0005", birthYear: 2012, roleGroup: "CENTROCAMPISTA", primaryRole: "Mediano", secondaryRoles: ["Difensore centrale"], team: "US Demo Limbara", category: "U14", foot: "DESTRO" },
+    { code: "A-Z08-0006", birthYear: 2010, roleGroup: "ATTACCANTE", primaryRole: "Esterno offensivo", secondaryRoles: ["Seconda punta"], team: "Pol. Demo Costa Smeralda", category: "U16", foot: "ENTRAMBI" },
+    { code: "A-Z08-0007", birthYear: 2011, roleGroup: "DIFENSORE", primaryRole: "Difensore centrale", secondaryRoles: [], team: "Pol. Demo Costa Smeralda", category: "U15", foot: "DESTRO", heightCm: 175 },
+  ];
+  const names = ["Sei", "Sette", "Otto", "Nove", "Dieci", "Undici"];
+  let added = 0;
+  for (const [i, a] of demo.entries()) {
+    if (await db.athlete.findUnique({ where: { code: a.code } })) continue;
+    await db.athlete.create({
+      data: { ...a, zoneId: zone.id, createdById: admin.id, reviewDueAt: daysAhead(365), identity: { create: { firstName: "Esempio", lastName: names[i] } } },
+    });
+    added++;
+  }
+  await db.setting.create({ data: { key: MARK, value: new Date().toISOString() } });
+  console.log(`Atleti di esempio Gallura aggiunti: ${added}.`);
+}
