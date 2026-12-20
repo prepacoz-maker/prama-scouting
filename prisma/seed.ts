@@ -28,6 +28,7 @@ async function main() {
       if (nonDemo === 0) await seedMatchDemo();
       // Atleti di esempio per gli scout della Gallura: si aggiungono una sola volta, senza toccare altri dati.
       await seedGalluraDemo();
+      await provisionUsers();
       return;
     }
     if (nonDemo > 0) {
@@ -115,6 +116,7 @@ async function main() {
   await recomputeAll();
   await seedMatchDemo();
   await seedGalluraDemo();
+  await provisionUsers();
   console.log("Seed completato: 3 zone, 5 utenti, 5 atleti fittizi, 10 osservazioni, 2 follow-up.");
 }
 
@@ -219,4 +221,36 @@ async function seedGalluraDemo() {
   }
   await db.setting.create({ data: { key: MARK, value: new Date().toISOString() } });
   console.log(`Atleti di esempio Gallura aggiunti: ${added}.`);
+}
+
+/**
+ * Crea account scout a partire dalla variabile PROVISION_USERS (sensibile, impostata su Vercel):
+ * JSON [{ "name", "email", "zone": "Z08", "passwordHash": "<bcrypt>" }]. Mai password in chiaro.
+ * Solo creazione: un'email già presente viene saltata, nessun account esistente viene modificato.
+ * Nei log compare solo il numero di account creati, mai nomi o email.
+ */
+async function provisionUsers() {
+  const raw = process.env.PROVISION_USERS;
+  if (!raw) return;
+  let list: { name?: string; email?: string; zone?: string; passwordHash?: string }[];
+  try {
+    list = JSON.parse(raw);
+    if (!Array.isArray(list)) throw new Error("not an array");
+  } catch {
+    console.log("PROVISION_USERS non valida: nessun account creato.");
+    return;
+  }
+  let created = 0;
+  for (const u of list) {
+    const email = u.email?.trim().toLowerCase();
+    if (!email || !u.name || !u.zone || !u.passwordHash?.startsWith("$2")) continue;
+    if (await db.user.findUnique({ where: { email } })) continue;
+    const zone = await db.zone.findUnique({ where: { code: u.zone } });
+    if (!zone) continue;
+    await db.user.create({
+      data: { email, name: u.name.trim(), role: "SCOUT", zoneId: zone.id, passwordHash: u.passwordHash, scout: { create: { canUploadMedia: false } } },
+    });
+    created++;
+  }
+  console.log(`Account scout creati da PROVISION_USERS: ${created}.`);
 }
